@@ -1,0 +1,23 @@
+const es=require('esbuild'),fs=require('fs'),path=require('path');
+const locate=f=>{
+ if(!f.startsWith('node_modules/'))return f;
+ const name=f.slice('node_modules/'.length);
+ const dir=module.paths.find(p=>fs.existsSync(path.join(p,name)));
+ if(!dir)throw Error('Install dependencies first. Missing '+name);
+ return path.join(dir,name);
+};
+const read=f=>fs.readFileSync(locate(f),'utf8');
+const read64=f=>fs.readFileSync(locate(f)).toString('base64');
+const licensePaths=['three','fflate','@fontsource-variable/manrope','@fontsource/ibm-plex-mono'];
+const license=licensePaths.map(m=>m+'\n'+read('node_modules/'+m+'/LICENSE')).join('\n\n')+'\n\nGSAP 3.13.0 & ScrollTrigger\nCopyright 2025, GreenSock. All rights reserved.\nSubject to the terms at https://gsap.com/standard-license.\n';
+let fonts=['latin','cyrillic'].map((l,i)=>'@font-face{font-family:Manrope;font-style:normal;font-weight:200 800;font-display:swap;src:url(data:font/woff2;base64,'+read64('node_modules/@fontsource-variable/manrope/files/manrope-'+l+'-wght-normal.woff2')+') format("woff2");unicode-range:'+(i?'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116':'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD')+'}').join('')+'@font-face{font-family:Plex;font-style:normal;font-weight:500;src:url(data:font/woff2;base64,'+read64('node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2')+') format("woff2");font-display:swap}';
+const css=es.transformSync(read('src/ui.css').replace('/*FONTS*/',fonts),{loader:'css',minify:true}).code;
+const html=read('src/index.html').replace('/*LICENSE*/',()=>license.replaceAll('&','&amp;').replaceAll('<','&lt;')).replace('/*STYLE*/',()=>css);
+let code=read('src/app.js');
+const debug=process.argv.includes('--debug');
+if(debug)code=code.replace('/*DEBUG*/',`window.lab={parts,view,st,uniform,draw,display,openPiece,closePiece,get p(){return p},go(n){stop();resetCamera();p=goal=n;jumping=true;display(p);draw(p)},capture(n,clean=true,as='image/webp'){st.clean=clean;p=goal=n;display(n);draw(n);return canvas.toDataURL(as,.95)},profile(){return {fast:st.fast,px:view.renderer.getPixelRatio(),calls:view.renderer.info.render.calls,tris:view.renderer.info.render.triangles}}}`);
+const js=es.buildSync({stdin:{contents:code,resolveDir:path.resolve('src'),loader:'js'},bundle:true,loader:{'.bin':'binary','.webp':'dataurl'},write:false,minify:true,legalComments:'inline',target:'es2020'}).outputFiles[0].text;
+let output=html.replace('/*APP*/',()=>js.replace(/<\/script/gi,'<\\/script'));
+let file=debug?'lab.html':process.argv[2]||'index.html';
+fs.writeFileSync(file,output);
+console.log(file,fs.statSync(file).size);
